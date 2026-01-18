@@ -1,0 +1,112 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+  xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+  xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"
+  xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
+  xmlns:di="http://www.omg.org/spec/DD/20100524/DI"
+  xmlns:camunda="http://camunda.org/schema/1.0/bpmn"
+  id="Definitions_ExpenseApproval"
+  targetNamespace="http://camunda.org/examples">
+
+  <bpmn:process id="expense-approval" name="Expense Approval" isExecutable="true">
+    <bpmn:startEvent id="StartEvent_Expense" name="Submit Expense">
+      <bpmn:extensionElements>
+        <camunda:formKey>embedded:app:forms/start-form.html</camunda:formKey>
+      </bpmn:extensionElements>
+      <bpmn:outgoing>Flow_StartToReview</bpmn:outgoing>
+    </bpmn:startEvent>
+
+    <bpmn:userTask id="Task_Review" name="Review Expense Request" camunda:candidateGroups="MANAGER">
+      <bpmn:incoming>Flow_StartToReview</bpmn:incoming>
+      <bpmn:incoming>Flow_ReviseToReview</bpmn:incoming>
+      <bpmn:outgoing>Flow_ReviewToGateway</bpmn:outgoing>
+    </bpmn:userTask>
+
+    <bpmn:boundaryEvent id="Boundary_Reminder" attachedToRef="Task_Review" cancelActivity="false">
+      <bpmn:outgoing>Flow_ReminderToService</bpmn:outgoing>
+      <bpmn:timerEventDefinition>
+        <bpmn:timeDuration>PT72H</bpmn:timeDuration>
+      </bpmn:timerEventDefinition>
+    </bpmn:boundaryEvent>
+
+    <bpmn:serviceTask id="Task_SendReminder" name="Send Reminder Notification" camunda:delegateExpression="${reminderNotificationDelegate}">
+      <bpmn:incoming>Flow_ReminderToService</bpmn:incoming>
+      <bpmn:outgoing>Flow_ReminderToEnd</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <bpmn:endEvent id="End_Reminder">
+      <bpmn:incoming>Flow_ReminderToEnd</bpmn:incoming>
+    </bpmn:endEvent>
+
+    <bpmn:boundaryEvent id="Boundary_Escalation" attachedToRef="Task_Review" cancelActivity="true">
+      <bpmn:outgoing>Flow_EscalationToSenior</bpmn:outgoing>
+      <bpmn:timerEventDefinition>
+        <bpmn:timeDuration>PT168H</bpmn:timeDuration>
+      </bpmn:timerEventDefinition>
+    </bpmn:boundaryEvent>
+
+    <bpmn:userTask id="Task_SeniorReview" name="Senior Review" camunda:candidateGroups="SENIOR_MANAGER">
+      <bpmn:incoming>Flow_EscalationToSenior</bpmn:incoming>
+      <bpmn:outgoing>Flow_SeniorToGateway</bpmn:outgoing>
+    </bpmn:userTask>
+
+    <bpmn:exclusiveGateway id="Gateway_Decision" name="Decision">
+      <bpmn:incoming>Flow_ReviewToGateway</bpmn:incoming>
+      <bpmn:incoming>Flow_SeniorToGateway</bpmn:incoming>
+      <bpmn:outgoing>Flow_Approve</bpmn:outgoing>
+      <bpmn:outgoing>Flow_Reject</bpmn:outgoing>
+      <bpmn:outgoing>Flow_Revise</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+
+    <bpmn:serviceTask id="Task_ProcessPayment" name="Process Payment" camunda:delegateExpression="${processPaymentDelegate}">
+      <bpmn:incoming>Flow_Approve</bpmn:incoming>
+      <bpmn:outgoing>Flow_ProcessToNotify</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <bpmn:serviceTask id="Task_NotifyApproved" name="Notify Approved" camunda:delegateExpression="${notifyApprovedDelegate}">
+      <bpmn:incoming>Flow_ProcessToNotify</bpmn:incoming>
+      <bpmn:outgoing>Flow_ApprovedToEnd</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <bpmn:serviceTask id="Task_NotifyRejected" name="Notify Rejected" camunda:delegateExpression="${notifyRejectedDelegate}">
+      <bpmn:incoming>Flow_Reject</bpmn:incoming>
+      <bpmn:outgoing>Flow_RejectedToEnd</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <bpmn:userTask id="Task_Revise" name="Revise Request" camunda:assignee="${employeeId}">
+      <bpmn:incoming>Flow_Revise</bpmn:incoming>
+      <bpmn:outgoing>Flow_ReviseToReview</bpmn:outgoing>
+    </bpmn:userTask>
+
+    <bpmn:endEvent id="End_Approved">
+      <bpmn:incoming>Flow_ApprovedToEnd</bpmn:incoming>
+    </bpmn:endEvent>
+
+    <bpmn:endEvent id="End_Rejected">
+      <bpmn:incoming>Flow_RejectedToEnd</bpmn:incoming>
+    </bpmn:endEvent>
+
+    <bpmn:sequenceFlow id="Flow_StartToReview" sourceRef="StartEvent_Expense" targetRef="Task_Review" />
+    <bpmn:sequenceFlow id="Flow_ReviewToGateway" sourceRef="Task_Review" targetRef="Gateway_Decision" />
+    <bpmn:sequenceFlow id="Flow_EscalationToSenior" sourceRef="Boundary_Escalation" targetRef="Task_SeniorReview" />
+    <bpmn:sequenceFlow id="Flow_SeniorToGateway" sourceRef="Task_SeniorReview" targetRef="Gateway_Decision" />
+    <bpmn:sequenceFlow id="Flow_ReminderToService" sourceRef="Boundary_Reminder" targetRef="Task_SendReminder" />
+    <bpmn:sequenceFlow id="Flow_ReminderToEnd" sourceRef="Task_SendReminder" targetRef="End_Reminder" />
+
+    <bpmn:sequenceFlow id="Flow_Approve" sourceRef="Gateway_Decision" targetRef="Task_ProcessPayment">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">${decision == 'approve'}</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_ProcessToNotify" sourceRef="Task_ProcessPayment" targetRef="Task_NotifyApproved" />
+    <bpmn:sequenceFlow id="Flow_ApprovedToEnd" sourceRef="Task_NotifyApproved" targetRef="End_Approved" />
+
+    <bpmn:sequenceFlow id="Flow_Reject" sourceRef="Gateway_Decision" targetRef="Task_NotifyRejected">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">${decision == 'reject'}</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_RejectedToEnd" sourceRef="Task_NotifyRejected" targetRef="End_Rejected" />
+
+    <bpmn:sequenceFlow id="Flow_Revise" sourceRef="Gateway_Decision" targetRef="Task_Revise">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">${decision == 'revise'}</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_ReviseToReview" sourceRef="Task_Revise" targetRef="Task_Review" />
+  </bpmn:process>
+</bpmn:definitions>

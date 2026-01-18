@@ -1,0 +1,6 @@
+#!/bin/sh
+
+# Simple Maven wrapper fallback for environments without the Maven Wrapper JAR.
+# Requires Maven to be installed and available on PATH.
+
+exec mvn "$@"

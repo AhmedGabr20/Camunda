@@ -1,0 +1,28 @@
+server:
+  port: 8080
+
+spring:
+  datasource:
+    url: jdbc:h2:mem:camunda-db;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE
+    driver-class-name: org.h2.Driver
+    username: sa
+    password: sa
+  h2:
+    console:
+      enabled: true
+
+camunda:
+  bpm:
+    webapp:
+      application-path: /camunda
+    admin-user:
+      id: admin
+      password: admin
+      first-name: Camunda
+      last-name: Admin
+    filter:
+      create: All tasks
+
+logging:
+  level:
+    com.example.expenseapproval: INFO
